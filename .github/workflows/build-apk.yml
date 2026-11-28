@@ -22,7 +22,6 @@ jobs:
           cache: gradle
       - name: Install Android SDK
         run: |
-          # Install Android SDK manually (more reliable than setup-android action)
           mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
           cd "$ANDROID_SDK_ROOT/cmdline-tools"
           wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdline-tools.zip
@@ -42,7 +41,13 @@ jobs:
             https://raw.githubusercontent.com/snakers4/silero-vad/master/files/silero_vad.onnx 2>/dev/null || \
           echo "Silero VAD model download failed; using energy-VAD fallback" >&2
       - run: chmod +x gradlew
-      - run: ./gradlew assembleDebug --no-daemon --stacktrace --info
+      - name: Build with Gradle 7.6 (compatible with Chaquopy 10.0.0)
+        run: |
+          # Use Gradle 7.6 which is compatible with Chaquopy 10.0.0
+          wget -q https://services.gradle.org/distributions/gradle-7.6-bin.zip -O /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp/gradle
+          export PATH="/tmp/gradle/gradle-7.6/bin:$PATH"
+          ./gradlew assembleDebug --no-daemon --stacktrace --info
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
