@@ -1,0 +1,88 @@
+name: Build Smart Cut APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:  # Manual trigger
+
+jobs:
+  build:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26c
+          build-tools-version: '34.0.0'
+
+      - name: Download Silero VAD model
+        run: |
+          mkdir -p app/src/main/assets/python/models
+          wget -q -O app/src/main/assets/python/models/silero_vad.onnx \
+            https://github.com/snakers4/silero-vad/raw/master/files/silero_vad.onnx
+          ls -la app/src/main/assets/python/models/
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
+
+      - name: Verify APK
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -1)
+          echo "APK found at: $APK_PATH"
+          echo "APK size: $(ls -lh $APK_PATH | awk '{print $5}')"
+          echo "apk_path=$APK_PATH" >> $GITHUB_OUTPUT
+        id: apk_info
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartcut-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      - name: Create release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v1
+        with:
+          files: app/build/outputs/apk/debug/*.apk
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    outputs:
+      apk_path: ${{ steps.apk_info.outputs.apk_path }}
+
+  notify:
+    name: Notify Completion
+    needs: build
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Build status
+        run: |
+          echo "Build completed with status: ${{ needs.build.result }}"
+          echo "APK download: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [ "${{ needs.build.result }}" == "success" ]; then
+            echo "✅ APK ready for download from Actions artifacts"
+          else
+            echo "❌ Build failed - check logs"
+          fi
