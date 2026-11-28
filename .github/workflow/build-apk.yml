@@ -17,8 +17,10 @@ name: Build Smart Cut APK
                distribution: 'temurin'
                java-version: '17'
                cache: gradle
-           - uses: android-actions/setup-android@v3                   with:
-               api-level: 34                                            ndk-version: r26c
+           - uses: android-actions/setup-android@v3
+             with:
+               api-level: 34
+               ndk-version: r26c
                build-tools-version: '34.0.0'
            - run: |
                mkdir -p app/src/main/assets/python/
