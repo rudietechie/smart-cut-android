@@ -17,11 +17,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
         with:
-          api-level: 34
-          ndk-version: r26c
-          build-tools-version: '34.0.0'
+          api-level: 33
+          ndk-version: r25c
+          build-tools-version: '33.0.2'
       - name: Download Silero VAD model (optional)
         run: |
           mkdir -p app/src/main/assets/python/models
