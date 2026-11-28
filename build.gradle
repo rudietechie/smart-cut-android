@@ -2,11 +2,12 @@ buildscript {
     repositories {
         google()
         mavenCentral()
+        gradlePluginPortal()
         maven { url 'https://chaquo.com/maven' }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:7.4.2'
-        classpath 'com.chaquo.python:gradle:10.0.0'
+        classpath 'com.chaquo.python:gradle:15.0.0'
     }
 }
 
