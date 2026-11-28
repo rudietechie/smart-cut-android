@@ -1,0 +1,21 @@
+# Gradle
+.gradle/
+build/
+*/build/
+!src/main/assets/python/models/*.onnx
+!src/main/assets/python/models/*.tflite
+!src/main/assets/python/models/*.csv
+
+# Local config
+local.properties
+*.iml
+.idea/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# APKs (we use artifacts)
+*.apk
+*.aab

@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Smart Cut</string>
+    <string name="app_name_short">SmartCut</string>
+    <string name="permission_storage_rationale">Smart Cut needs access to your videos to process them.</string>
+    <string name="permission_notification_rationale">Smart Cut shows background processing notifications.</string>
+</resources>

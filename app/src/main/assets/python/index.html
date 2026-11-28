@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Cut -- Local Video Editor</title>
+<style>
+* {box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0f172a;color:#e2e8f0;line-height:1.5;padding:12px}
+.container{max-width:720px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 8px;border-bottom:1px solid #334155;margin-bottom:16px}
+h1{font-size:1rem;font-weight:700;letter-spacing:-0.02em}
+.badge{background:#3b82f6;color:#fff;border-radius:999px;padding:2px 8px;font-size:0.75rem}
+.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:0.8rem;color:#94a3b8;margin-bottom:6px;font-weight:600}
+input,select,button{width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:0.95rem}
+button{background:#3b82f6;border:none;cursor:pointer;font-weight:700}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.secondary{background:#475569}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:480px){.row{grid-template-columns:1fr}}
+.slider-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+.slider{flex:1}
+.val{font-size:0.8rem;color:#94a3b8;min-width:40px;text-align:right}
+ul.videos{list-style:none}
+ul.videos li{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;font-size:0.9rem}
+ul.videos li b{color:#fff}
+ul.videos li span{color:#94a3b8}
+ul.videos li button{background:transparent;border:1px solid #3b82f6;color:#3b82f6;padding:4px 8px;font-size:0.8rem;min-width:auto}
+.section-title{font-size:0.85rem;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;margin:10px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:0.85rem;margin-top:8px}
+th,td{border:1px solid #334155;padding:6px 8px;text-align:left}
+th{background:#0f172a;color:#94a3b8}
+td.keep{background:#064e3b;border-color:#10b981}
+td.remove{background:#450a0a;border-color:#ef4444}
+.ok{color:#34d399;font-weight:700}
+.bad{color:#f87171;font-weight:700}
+pre{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;font-size:0.8rem;overflow:auto;margin-top:8px}
+#status{margin-top:10px;font-size:0.9rem;color:#3b82f6;font-weight:600}
+.video-preview{width:100%;border-radius:8px;background:#000;margin-top:10px;display:none}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:480px){.row2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Smart Cut <span class="badge">localhost:8080</span></h1>
+<div id="status">Ready</div> <span id="uiVersion" style="font-size:0.7rem;color:#94a3b8">v4-file</span>
+</header>
+
+<div class="card">
+<div class="section-title">1. Choose video</div>
+<div class="row2">
+<div>
+<label>Browse /storage/emulated/0/DCIM/Reels</label>
+<button onclick="loadVideos()">Refresh list</button>
+<select id="videoSelect" onchange="selectVideo(this.value)" style="margin-top:6px">__VIDEO_OPTIONS__</select>
+</div>
+<div>
+<label>Or upload a file</label>
+<input type="file" id="fileInput" accept="video/*">
+<button id="btnUpload" onclick="uploadFile()" disabled>Upload</button>
+</div>
+</div>
+<input type="text" id="selectedPath" placeholder="Selected video path" readonly style="margin-top:8px" value="__SELECTED_PATH__" oninput="onPathInput()">
+<video id="preview" class="video-preview" controls playsinline poster=""></video>
+</div>
+
+<div class="card">
+<div class="section-title">2. Edit settings</div>
+<label>Natural-language instruction (optional)</label>
+<input type="text" id="agentInstr" placeholder="e.g. keep only loud speech, remove background music">
+<div class="slider-row"><label>Silence sensitivity</label><span id="sv" class="val">0.50</span></div>
+<input type="range" id="silenceThresh" min="0" max="1" step="0.05" value="0.5" class="slider">
+<div class="slider-row"><label>Singing/music tolerance</label><span id="vv" class="val">0.50</span></div>
+<input type="range" id="singingThresh" min="0" max="1" step="0.05" value="0.5" class="slider">
+<p style="font-size:0.8rem;color:#94a3b8;margin-top:8px">Lower silence = keep quieter speech. Lower singing = stricter against music/humming.</p>
+<label style="margin-top:8px;display:flex;align-items:center;gap:8px;cursor:pointer">
+<input type="checkbox" id="motovlogMode" style="width:auto;accent-color:#3b82f6">
+<span style="font-size:0.85rem">Motovlog mode (wind/engine noise - adaptive threshold, longer gaps)</span>
+</label>
+<div class="row" style="margin-top:10px">
+<button onclick="useAgent(this)">Ask local agent</button>
+<button id="analyzeBtn" class="secondary" onclick="analyze(this)" disabled>Analyze video</button>
+</div>
+<div id="agentConfirm" style="margin-top:8px;font-size:0.85rem"></div>
+<div style="margin-top:6px">
+  <div style="font-size:0.7rem;font-weight:700;color:#3b82f6;margin-bottom:4px">DEBUG LOG (live)</div>
+  <div id="jsDebug" style="font-size:0.65rem;color:#e2e8f0;background:#0f172a;border:2px solid #3b82f6;border-radius:6px;padding:8px;min-height:120px;max-height:250px;overflow-y:auto;font-family:monospace;white-space:pre-wrap"></div>
+</div>
+<div id="jsError" style="margin-top:6px;font-size:0.75rem;color:#f87171;background:#450a0a;border:1px solid #ef4444;border-radius:6px;padding:6px;display:none"></div>
+<button class="secondary" style="margin-top:6px" onclick="alert('JavaScript is working!')">Test JS (should show alert)</button>
+</div>
+
+<div class="card">
+<div class="section-title">3. Preview kept vs removed segments</div>
+<div id="timelineOut"></div>
+<div class="row" style="margin-top:10px">
+<button id="exportBtn" class="secondary" onclick="exportVideo(this)" disabled>Export video</button>
+<button onclick="openOutput()">Open output folder</button>
+</div>
+<div id="exportOut" style="margin-top:10px"></div>
+</div>
+</div>
+
+<script>
+// IMMEDIATE CONSOLE LOG - check devtools console
+console.log("=== SMART CUT UI SCRIPT START ===");
+
+let selectedPath = "";
+let timeline = null;
+const $ = (id)=>document.getElementById(id);
+const status = (m)=>{const e=$("status"); if(e) e.textContent = m; console.log("STATUS:", m);};
+const showJsError = (m)=>{const d=$("jsError"); if(d){d.style.display="block"; d.textContent="JS ERROR: "+m;} console.error("JS ERROR:", m); status("JS ERROR: "+m);};
+window.onerror = (msg, url, line)=>{ showJsError(msg+" (line "+line+")"); return true; };
+
+// Robust debug function with fallback
+function dbg(m) {
+  console.log("DEBUG:", m);
+  try {
+    const d = document.getElementById("jsDebug");
+    if (d) {
+      const div = document.createElement("div");
+      div.style.cssText = "font-size:0.7rem;color:#94a3b8;margin:2px 0;font-family:monospace";
+      div.textContent = "> " + m;
+      d.appendChild(div);
+      d.scrollTop = d.scrollHeight;
+    } else {
+      console.warn("jsDebug element not found for:", m);
+    }
+  } catch(e) {
+    console.error("dbg function error:", e);
+  }
+}
+
+// Initialize debug box immediately
+dbg("Script starting...");
+
+// Test if DOM elements exist
+dbg("Checking DOM elements...");
+["videoSelect","selectedPath","analyzeBtn","agentConfirm","agentInstr","silenceThresh","singingThresh","sv","vv","status","jsError","jsDebug"].forEach(function(id){
+  const el = $(id);
+  dbg("Element '" + id + "': " + (el ? "FOUND" : "MISSING"));
+});
+
+// Also log to status bar
+status("UI script loaded - check debug box below");
+
+$("fileInput").onchange = async () => {
+  dbg("fileInput onchange fired");
+  const f = $("fileInput").files[0];
+  if (!f) return;
+  $("btnUpload").disabled = true;
+  status("Uploading " + f.name + "...");
+  const fd = new FormData(); fd.append("file", f);
+  const r = await fetch("/api/upload", {method:"POST", body: fd});
+  const j = await r.json();
+  $("btnUpload").disabled = false;
+  if (j.ok) { selectedPath = j.path; $("selectedPath").value = selectedPath; status("Uploaded " + j.name);  }
+  else status("Upload failed: " + JSON.stringify(j));
+};
+
+async function loadVideos(){
+  dbg("loadVideos() called");
+  try {
+    dbg("Fetching /api/videos...");
+    const r = await fetch("/api/videos?directory=" + encodeURIComponent("/storage/emulated/0/DCIM/Reels"));
+    const j = await r.json();
+    let videos = [];
+    if (Array.isArray(j)) videos = j;
+    else if (j && Array.isArray(j.videos)) videos = j.videos;
+    else if (j && Array.isArray(j.files)) videos = j.files;
+    dbg("Found " + videos.length + " videos");
+    const sel = $("videoSelect");
+    sel.innerHTML = '<option value="" disabled selected style="background:#0f172a;color:#e2e8f0">-- select a video --</option>';
+    if (videos.length === 0){
+      status("No videos found in /storage/emulated/0/DCIM/Reels");
+      return;
+    }
+    videos.forEach(v => {
+      const path = v.path || v;
+      const name = v.name || path.split("/").pop();
+      const sizeKB = v.size !== undefined ? Math.round(v.size/1024) : "";
+      const o = document.createElement("option");
+      o.value = path;
+      o.textContent = name + (sizeKB ? " (" + sizeKB + " KB)" : "");
+      o.style.background = "#0f172a";
+      o.style.color = "#e2e8f0";
+      sel.appendChild(o);
+    });
+    selectVideo(videos[0].path || videos[0]);
+  } catch(e){
+    dbg("loadVideos error: " + e);
+    status("Failed to load videos: " + e);
+  }
+}
+
+function selectVideo(p){
+  dbg("selectVideo(" + p + ")");
+  if (!p) { dbg("selectVideo: no path, returning"); return; }
+  selectedPath = p;
+  $("selectedPath").value = p;
+  $("analyzeBtn").disabled = false;
+  dbg("Analyze button enabled");
+  syncDropdown();
+  const prev = $("preview"); prev.style.display = "block"; prev.src = p;
+  status("Selected " + p.split("/").pop());
+  saveState();
+}
+
+function onPathInput(){
+  dbg("onPathInput()");
+  const sp = $("selectedPath");
+  selectedPath = sp.value.trim();
+  $("analyzeBtn").disabled = !selectedPath;
+  syncDropdown();
+  status(selectedPath ? "Selected " + selectedPath.split("/").pop() : "Ready");
+  saveState();
+}
+
+function syncDropdown(){
+  const sel = $("videoSelect");
+  if (!sel) return;
+  if (!selectedPath){ sel.selectedIndex = -1; return; }
+  if (sel.value !== selectedPath){
+    let found = false;
+    for (const o of sel.options){
+      if (o.value === selectedPath){ sel.value = selectedPath; found = true; break; }
+    }
+    if (!found) sel.selectedIndex = -1;
+  }
+}
+
+async function uploadFile(){}
+
+async function useAgent(btn){
+  dbg("useAgent() called, btn=" + (!!btn));
+  try {
+    const confirm = $("agentConfirm");
+    const instr = $("agentInstr").value.trim();
+    dbg("Instruction: '" + instr + "'");
+    btn.disabled = true;
+    confirm.textContent = "";
+    status("Asking local agent...");
+    try {
+      dbg("POST /api/agent...");
+      const r = await fetch("/api/agent", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({instruction:instr})});
+      dbg("Response status: " + r.status);
+      const j = await r.json();
+      dbg("Response body: " + JSON.stringify(j));
+      btn.disabled = false;
+      if (j.error){
+        confirm.innerHTML = '<span class="bad">Agent error: ' + j.error + '</span>';
+        status("Agent error");
+        return;
+      }
+      if (j.silence_thresh !== undefined){
+        $("silenceThresh").value = j.silence_thresh; $("sv").textContent = j.silence_thresh.toFixed(2);
+        dbg("Silence slider set to " + j.silence_thresh);
+      }
+      if (j.singing_thresh !== undefined){
+        $("singingThresh").value = j.singing_thresh; $("vv").textContent = j.singing_thresh.toFixed(2);
+        dbg("Singing slider set to " + j.singing_thresh);
+      }
+      confirm.innerHTML = '<span class="ok">Local agent applied -- silence ' + $("silenceThresh").value + ', singing ' + $("singingThresh").value + '</span>';
+      status("Agent thresholds applied");
+    } catch(e){
+      btn.disabled = false;
+      confirm.innerHTML = '<span class="bad">Agent request failed: ' + e + '</span>';
+      status("Agent request failed");
+      dbg("Agent exception: " + e);
+      showJsError(e);
+    }
+  } catch(e){
+    dbg("Critical useAgent error: " + e);
+    showJsError(e);
+  }
+}
+
+// localStorage persistence
+const STORAGE_KEY = "smartcut_ui_state";
+function saveState() {
+  const state = {
+    selectedPath: selectedPath,
+    silenceThresh: $("silenceThresh").value,
+    singingThresh: $("singingThresh").value,
+    agentInstr: $("agentInstr").value,
+    motovlogMode: $("motovlogMode").checked
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  dbg("State saved to localStorage");
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    dbg("Failed to load state: " + e);
+    return null;
+  }
+}
+function applyState(state) {
+  if (!state) return;
+  if (state.selectedPath) {
+    selectedPath = state.selectedPath;
+    $("selectedPath").value = selectedPath;
+    $("analyzeBtn").disabled = false;
+    dbg("Restored selectedPath: " + selectedPath);
+  }
+  if (state.silenceThresh !== undefined) {
+    $("silenceThresh").value = state.silenceThresh;
+    $("sv").textContent = parseFloat(state.silenceThresh).toFixed(2);
+  }
+  if (state.singingThresh !== undefined) {
+    $("singingThresh").value = state.singingThresh;
+    $("vv").textContent = parseFloat(state.singingThresh).toFixed(2);
+  }
+  if (state.agentInstr !== undefined) {
+    $("agentInstr").value = state.agentInstr;
+  }
+  if (state.motovlogMode !== undefined) {
+    $("motovlogMode").checked = state.motovlogMode;
+  }
+  syncDropdown();
+  dbg("State restored from localStorage");
+}
+
+$("silenceThresh").oninput = () => { dbg("silence slider changed"); $("sv").textContent = $("silenceThresh").value; saveState(); };
+$("singingThresh").oninput = () => { dbg("singing slider changed"); $("vv").textContent = $("singingThresh").value; saveState(); };
+$("agentInstr").oninput = () => { saveState(); };
+$("motovlogMode").onchange = () => { dbg("motovlog mode: " + $("motovlogMode").checked); saveState(); };
+
+document.addEventListener("DOMContentLoaded", () => {
+  dbg("DOMContentLoaded fired");
+  const sp = $("selectedPath");
+  selectedPath = sp.value ? sp.value.trim() : "";
+  dbg("Initial selectedPath: '" + selectedPath + "'");
+  $("analyzeBtn").disabled = !selectedPath;
+  dbg("Analyze button disabled=" + $("analyzeBtn").disabled);
+  syncDropdown();
+  // Restore persisted state
+  const state = loadState();
+  applyState(state);
+  dbg("Initialization complete");
+});
+
+async function analyze(btn){
+  dbg("analyze() called");
+  if (!selectedPath) { status("Select a video first"); return; }
+  btn.disabled = true; status("Analyzing audio (offline, local models)...");
+  const r = await fetch("/api/analyze", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({
+      path: selectedPath,
+      silence_thresh: parseFloat($("silenceThresh").value),
+      singing_thresh: parseFloat($("singingThresh").value),
+      motovlog: $("motovlogMode").checked
+    })});
+  const j = await r.json();
+  btn.disabled = false;
+  if (j.error) { status("Error: " + j.error); return; }
+  timeline = j;
+  renderTimeline(j);
+  const hasKept = j.kept_segments && j.kept_segments.length > 0;
+  $("exportBtn").disabled = !hasKept;
+  status("Analysis complete: " + j.kept_segments.length + " speech segment(s) kept" + (hasKept ? " -- Export enabled" : ""));
+}
+
+function renderTimeline(j){
+  const d = $("timelineOut");
+  let html = '<p style="font-size:0.8rem;color:#94a3b8">Duration: ' + j.duration + 's  |  Kept: ' + j.kept_segments.length + ' seg(s)  |  Removed: ' + j.removed_segments.length + '</p>';
+  html += '<table><thead><tr><th>#</th><th>Start</th><th>End</th><th>Len</th><th>Speech</th><th>Singing</th><th>Decision</th></tr></thead><tbody>';
+  let i = 0;
+  for (const s of j.kept_segments){ html += '<tr class="keep"><td>' + (++i) + '</td><td>' + s.start + '</td><td>' + s.end + '</td><td>' + (s.end-s.start).toFixed(2) + 's</td><td>' + s.speech + '</td><td>' + s.singing + '</td><td class="ok">KEEP (speech)</td></tr>'; }
+  for (const s of j.removed_segments){ html += '<tr class="remove"><td>' + (++i) + '</td><td>' + s.start + '</td><td>' + s.end + '</td><td>' + (s.end-s.start).toFixed(2) + 's</td><td>' + s.speech + '</td><td>' + s.singing + '</td><td class="bad">REMOVE</td></tr>'; }
+  html += '</tbody></table>';
+  d.innerHTML = html;
+}
+
+let exportPollTimer = null;
+
+async function exportVideo(btn){
+  dbg("exportVideo() called");
+  if (!selectedPath) { status("Select a video first"); return; }
+  if (!timeline) { status("Run analysis first"); return; }
+  const kept = (timeline.kept_segments||[]).length;
+  if (!kept) { status("No speech segments kept - nothing to export"); return; }
+  btn.disabled = true;
+  status("Export starting...");
+  $("exportOut").innerHTML = '<div id="exportProgress" style="font-size:0.85rem;color:#94a3b8">Queued...</div>';
+  clearInterval(exportPollTimer);
+  let key = "";
+  try {
+    const r = await fetch("/api/export", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({path: selectedPath, timeline: timeline, copy: false})});
+    const j = await r.json();
+    if (!j.ok || !j.key) { status("Export failed to start: " + JSON.stringify(j)); btn.disabled = false; return; }
+    key = j.key;
+  } catch(e){
+    status("Export request failed: " + e); btn.disabled = false; return;
+  }
+
+  exportPollTimer = setInterval(async () => {
+    try {
+      const pr = await fetch("/api/export/progress?key=" + encodeURIComponent(key));
+      const pj = await pr.json();
+      const pct = pj.pct||0;
+      const msg = pj.msg||"";
+      $("exportProgress").textContent = pct + '% ' + msg;
+      if (pct >= 100){
+        clearInterval(exportPollTimer);
+        exportPollTimer = null;
+        btn.disabled = false;
+        status("Export finished.");
+        showExportResult(key);
+      }
+    } catch(e){
+      // ignore poll errors
+    }
+  }, 500);
+}
+
+async function showExportResult(key){
+  let out_path = "", size_kb = 0, dl_copy = "";
+  try {
+    const res = await fetch("/api/export/result?key=" + encodeURIComponent(key));
+    const j = await res.json();
+    if (j.ok){
+      out_path = j.output||"";
+      size_kb = j.size||0;
+      dl_copy = j.download_copy?'<br>Also copied to: <b>' + j.download_copy + '</b>':"";
+    } else {
+      out_path = "/storage/emulated/0/DCIM/Reels/" + osBasename(selectedPath).replace(/[.][^/.]+$/, "") + "_speech_cut.mp4";
+    }
+  } catch(e){
+    out_path = "/storage/emulated/0/DCIM/Reels/" + osBasename(selectedPath).replace(/[.][^/.]+$/, "") + "_speech_cut.mp4";
+  }
+  const out_name = out_path.split("/").pop();
+  const link = '/api/download/' + encodeURIComponent(out_name);
+  $("exportOut").innerHTML = '<p class="ok">Done!</p>Output: <b>' + out_path + '</b><br>Size: ' + size_kb.toFixed(1) + ' KB' + dl_copy + '<br><a href="' + link + '" download class="ok" style="color:#34d399;text-decoration:underline">Download</a>';
+  status("Exported: " + out_path);
+}
+
+function osBasename(p){
+  return p.split(/[/\\]/).pop();
+}
+
+async function openOutput(){
+  status("Outputs are saved in /storage/emulated/0/DCIM/Reels (*_speech_cut.mp4)");
+}
+
+</script>
+</body>
+</html>

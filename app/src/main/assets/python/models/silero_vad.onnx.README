@@ -1,0 +1,3 @@
+# silero_vad.onnx should be downloaded from:
+# https://github.com/snakers4/silero-vad/raw/master/files/silero_vad.onnx
+# Place it in this directory before building.
