@@ -12,33 +12,32 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
-
-      - uses: android-actions/setup-android@v4
+          cache: gradle
+      - uses: android-actions/setup-android@v3
         with:
           api-level: 34
-          ndk-version: 'r26c'
+          ndk-version: r26c
           build-tools-version: '34.0.0'
-
-      - name: Download Silero VAD ONNX model
+      - name: Download Silero VAD model (optional)
         run: |
           mkdir -p app/src/main/assets/python/models
-          curl -fSL -o app/src/main/assets/python/models/silero_vad.onnx \
-            https://raw.githubusercontent.com/snakers4/silero-vad/master/src/silero_vad/data/silero_vad_op18_ifless.onnx
-
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
-
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace --info
+          # Silero VAD model URL may change; continue build even if download fails
+          # Analyzer has energy-based VAD fallback
+          wget -q --timeout=30 --tries=2 \
+            -O app/src/main/assets/python/models/silero_vad.onnx \
+            https://github.com/snakers4/silero-vad/raw/v6.3/files/silero_vad.onnx 2>/dev/null || \
+          wget -q --timeout=30 --tries=2 \
+            -O app/src/main/assets/python/models/silero_vad.onnx \
+            https://raw.githubusercontent.com/snakers4/silero-vad/master/files/silero_vad.onnx 2>/dev/null || \
+          echo "Silero VAD model download failed; using energy-VAD fallback" >&2
+      - run: chmod +x gradlew
+      - run: ./gradlew assembleDebug --no-daemon --stacktrace --info
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
-
       - uses: actions/upload-artifact@v4
         with:
           name: smartcut-debug-apk
